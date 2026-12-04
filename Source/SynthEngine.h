@@ -39,7 +39,8 @@ struct Tables
 struct SpectrumSettings
 {
     Spectrum mode = Spectrum::saw;
-    float tilt = 1.0f, center = 8.0f, width = 2.0f, subs = 0.5f;
+    float tilt = 1.0f, center = 8.0f, width = 2.0f;
+    float weight = 0.0f; // -1 = only the subharmonic side, 0 = both sides in full, 1 = only the harmonic side
     float morph = 0.0f; // mod wheel x amount: how far formant and lfo are morphed (0 = not at all)
 };
 

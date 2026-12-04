@@ -87,11 +87,16 @@ void fillSpectrum (Table& amps, const SpectrumSettings& s)
             ++used;
     }
 
-    // Mirrored: subharmonic 1/n gets the same level as harmonic n, scaled by subs.
+    // Mirrored: subharmonic 1/n gets the same level as harmonic n. Weight tips
+    // the two sides like a scale: in the middle both are in full, and moving it
+    // towards one side fades the other out. The root stays put.
+    const float subGain = std::clamp (1.0f - s.weight, 0.0f, 1.0f);
+    const float harmonicGain = std::clamp (1.0f + s.weight, 0.0f, 1.0f);
     for (int i = 0; i < numSlots; ++i)
     {
         const int n = std::abs (i - rootSlot) + 1;
-        amps[(size_t) i].store (levels[(size_t) n - 1] * (i < rootSlot ? s.subs : 1.0f), std::memory_order_relaxed);
+        const float gain = i < rootSlot ? subGain : i > rootSlot ? harmonicGain : 1.0f;
+        amps[(size_t) i].store (levels[(size_t) n - 1] * gain, std::memory_order_relaxed);
     }
 }
 
