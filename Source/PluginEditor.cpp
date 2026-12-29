@@ -395,7 +395,7 @@ HarmonicsAudioProcessorEditor::HarmonicsAudioProcessorEditor (HarmonicsAudioProc
     addControl (center, "center", "center (formant)");
     addControl (width, "width", "width (formant)");
     addControl (amount, "amount", "amount (mod wheel)");
-    addControl (subs, "subs", "subs");
+    addControl (weight, "weight", "weight (sub | harm)");
     addControl (spread, "spread", "spread");
     addControl (reach, "reach", "reach (partials)");
     addControl (attack, "attack", "attack (ms)");
@@ -464,7 +464,7 @@ void HarmonicsAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
     if (! e.mods.isPopupMenu())
         return;
-    for (auto* c : { &tilt, &center, &width, &amount, &subs, &spread, &reach, &attack, &release, &volume })
+    for (auto* c : { &tilt, &center, &width, &amount, &weight, &spread, &reach, &attack, &release, &volume })
         if (e.eventComponent == &c->label)
             showLearnMenu (*c);
 }
@@ -490,7 +490,7 @@ void HarmonicsAudioProcessorEditor::timerCallback()
 
     // Show each control's MIDI controller, or that it is waiting for one.
     const int learning = synth.learningIndex();
-    for (auto* c : { &tilt, &center, &width, &amount, &subs, &spread, &reach, &attack, &release, &volume })
+    for (auto* c : { &tilt, &center, &width, &amount, &weight, &spread, &reach, &attack, &release, &volume })
     {
         if (c->learnIndex < 0)
             continue;
@@ -565,7 +565,7 @@ void HarmonicsAudioProcessorEditor::resized()
 
     layoutButtons (area.removeFromTop (26), spectrumButtons, area.getWidth() / spectrumButtons.size());
     area.removeFromTop (8);
-    layoutRow (area.removeFromTop (44), 6, { &tilt, &center, &width, &amount, &subs }, nullptr);
+    layoutRow (area.removeFromTop (44), 6, { &tilt, &center, &width, &amount, &weight }, nullptr);
     area.removeFromTop (12);
 
     auto panRow = area.removeFromTop (44);

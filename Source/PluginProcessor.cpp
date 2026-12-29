@@ -8,7 +8,7 @@ const juce::StringArray HarmonicsAudioProcessor::spectrumNames {
     "saw", "square", "triangle", "sine", "even", "organ", "bell", "clear", "tilt", "formant", "lfo"
 };
 const juce::StringArray HarmonicsAudioProcessor::learnableIDs {
-    "tilt", "center", "width", "amount", "subs", "spread", "reach", "attack", "release", "volume"
+    "tilt", "center", "width", "amount", "weight", "spread", "reach", "attack", "release", "volume"
 };
 const juce::StringArray HarmonicsAudioProcessor::panCurveNames { "centre", "spread", "alternate", "log", "log-side" };
 
@@ -72,12 +72,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicsAudioProcessor::cre
             [places] (float v, int) { return juce::String (v, places); });
     };
 
-    // Same names, ranges and defaults as the Pd prototype.
+    // Same names, ranges and defaults as the Pd prototype, except weight, which
+    // replaces its subs (the level of the subharmonic side only).
     return {
         std::make_unique<Float> (id ("attack"), "Attack", logRange (1.0f, 2000.0f), 10.0f, decimals (0)),
         std::make_unique<Float> (id ("release"), "Release", logRange (5.0f, 5000.0f), 300.0f, decimals (0)),
         std::make_unique<Float> (id ("volume"), "Volume", Range (0.0f, 1.0f), 0.7f, decimals (2)),
-        std::make_unique<Float> (id ("subs"), "Subs", Range (0.0f, 1.0f), 0.5f, decimals (2)),
+        std::make_unique<Float> (id ("weight"), "Weight", Range (-1.0f, 1.0f), 0.0f, decimals (2)),
         std::make_unique<Float> (id ("tilt"), "Tilt", Range (0.0f, 3.0f), 1.0f, decimals (2)),
         std::make_unique<Float> (id ("center"), "Center", Range (1.0f, 32.0f), 8.0f, decimals (1)),
         std::make_unique<Float> (id ("width"), "Width", Range (0.5f, 8.0f), 2.0f, decimals (2)),
@@ -97,7 +98,7 @@ HarmonicsAudioProcessor::HarmonicsAudioProcessor()
     attack = apvts.getRawParameterValue ("attack");
     release = apvts.getRawParameterValue ("release");
     volume = apvts.getRawParameterValue ("volume");
-    subs = apvts.getRawParameterValue ("subs");
+    weight = apvts.getRawParameterValue ("weight");
     tilt = apvts.getRawParameterValue ("tilt");
     center = apvts.getRawParameterValue ("center");
     width = apvts.getRawParameterValue ("width");
@@ -165,7 +166,7 @@ EnvelopeSettings HarmonicsAudioProcessor::envelopeSettings() const
 HarmonicsAudioProcessor::Controls HarmonicsAudioProcessor::readControls() const
 {
     return { spectrum->load(), tilt->load(), center->load(), width->load(),
-             subs->load(), panCurve->load(), spread->load(), reach->load(),
+             weight->load(), panCurve->load(), spread->load(), reach->load(),
              modWheel.load() * amount->load() };
 }
 
@@ -197,7 +198,7 @@ void HarmonicsAudioProcessor::updateTables()
     else
     {
         const auto changed = [] (float a, float b) { return ! juce::exactlyEqual (a, b); };
-        fillAmps = fillAmps || changed (now.spectrum, seen.spectrum) || changed (now.subs, seen.subs)
+        fillAmps = fillAmps || changed (now.spectrum, seen.spectrum) || changed (now.weight, seen.weight)
                    || (mode >= Spectrum::tilt && (changed (now.tilt, seen.tilt) || changed (now.center, seen.center)
                                                   || changed (now.width, seen.width)))
                    || (mode >= Spectrum::formant && changed (now.morph, seen.morph));
@@ -212,7 +213,7 @@ void HarmonicsAudioProcessor::updateTables()
     fillPan = fillPan || (fillAmps && (curve == PanCurve::spread || curve == PanCurve::logSide));
 
     if (fillAmps)
-        fillSpectrum (engine.tables.amps, { mode, now.tilt, now.center, now.width, now.subs, now.morph });
+        fillSpectrum (engine.tables.amps, { mode, now.tilt, now.center, now.width, now.weight, now.morph });
     if (fillPan)
         fillPans (engine.tables.panL, engine.tables.panR, curve, now.spread, now.reach, engine.tables.amps);
 }
@@ -335,13 +336,27 @@ void HarmonicsAudioProcessor::setStateInformation (const void* data, int sizeInB
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
         return;
 
-    const auto state = juce::ValueTree::fromXml (*xml);
+    auto state = juce::ValueTree::fromXml (*xml);
     const auto tables = state.getChildWithName ("Tables");
+    auto midiLearn = state.getChildWithName ("MidiLearn");
+
+    // States saved before weight replaced subs: subs s (harmonics in full,
+    // subharmonics at s) is weight 1 - s, and a learned controller moves along.
+    if (auto subs = state.getChildWithProperty ("id", "subs");
+        subs.isValid() && ! state.getChildWithProperty ("id", "weight").isValid())
+    {
+        subs.setProperty ("value", 1.0f - (float) subs["value"], nullptr);
+        subs.setProperty ("id", "weight", nullptr);
+        if (midiLearn.hasProperty ("subs"))
+        {
+            midiLearn.setProperty ("weight", midiLearn["subs"], nullptr);
+            midiLearn.removeProperty ("subs", nullptr);
+        }
+    }
 
     const juce::SpinLock::ScopedLockType lock (stateLock);
     apvts.replaceState (state);
 
-    const auto midiLearn = state.getChildWithName ("MidiLearn");
     for (auto& t : controllerTarget)
         t = -1;
     for (int i = 0; i < learnableIDs.size(); ++i)

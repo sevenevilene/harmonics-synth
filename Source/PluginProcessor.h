@@ -82,11 +82,11 @@ private:
 
     struct Controls
     {
-        float spectrum, tilt, center, width, subs, panCurve, spread, reach, morph;
+        float spectrum, tilt, center, width, weight, panCurve, spread, reach, morph;
     };
     Controls readControls() const;
 
-    std::atomic<float>* attack, *release, *volume, *subs, *tilt, *center, *width, *amount,
+    std::atomic<float>* attack, *release, *volume, *weight, *tilt, *center, *width, *amount,
                       *spread, *reach, *glide, *spectrum, *panCurve;
 
     Controls seen {};
